@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة الساعات</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--ink:#0f2e2c;--brass:#b8893b;--bg:#eef1f4;--card:#fff;--text:#16211f;--mute:#5d6b69;--line:#d9dfe3}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1716;--card:#122624;--text:#e9efee;--mute:#9db0ad;--line:#244240}}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;padding:20px 5% 60px}
+h1{font-size:1.7rem;margin-bottom:4px}
+.sub{color:var(--mute);margin-bottom:20px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:20px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:.92rem;font-weight:700;margin-top:10px}
+input,textarea,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 20px;font-weight:700}
+.pri{background:var(--ink);color:#fff}.gold{background:var(--brass);color:#1a1205}
+.sec{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+.row{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.row img,.row .ph{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--line);flex:none}
+.row .t{flex:1}.row small{color:var(--mute)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.note{background:var(--bg);border:1px dashed var(--brass);border-radius:10px;padding:12px;font-size:.92rem;margin-top:12px}
+.msg{color:#1f7a4d;min-height:1.4em;margin-top:8px}
+#prev{max-width:120px;max-height:120px;border-radius:8px;margin-top:8px;display:none}
+@media(max-width:600px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>إدارة الساعات</h1>
+<p class="sub">أضف ساعة جديدة أو عدّل ساعة موجودة، ثم نزّل الملف وارفعه إلى موقعك.</p>
+
+<div class="box">
+  <h2 id="formTitle" style="font-size:1.2rem">إضافة ساعة جديدة</h2>
+  <div class="cols">
+    <div><label for="name">اسم الساعة</label><input id="name"></div>
+    <div><label for="price">السعر (جنيه)</label><input id="price" type="number" inputmode="numeric" min="0"></div>
+    <div><label for="cat">التصنيف</label><input id="cat" list="cats" placeholder="رجالي / نسائي / رياضي"><datalist id="cats"><option>رجالي</option><option>نسائي</option><option>رياضي</option></datalist></div>
+    <div><label for="avail">الحالة</label><select id="avail"><option value="1">متوفرة</option><option value="0">نفدت الكمية</option></select></div>
+  </div>
+  <label for="desc">وصف قصير</label><textarea id="desc" rows="2"></textarea>
+  <label for="img">صورة الساعة (اختيارية)</label><input id="img" type="file" accept="image/*">
+  <img id="prev" alt="معاينة الصورة">
+  <div class="actions">
+    <button class="gold" id="save">حفظ الساعة</button>
+    <button class="sec" id="reset">مسح النموذج</button>
+  </div>
+  <p class="msg" id="msg" role="status"></p>
+</div>
+
+<div class="box">
+  <h2 style="font-size:1.2rem">الساعات الحالية (<span id="n">0</span>)</h2>
+  <div id="list"></div>
+  <div class="actions">
+    <button class="pri" id="dl">تنزيل products.json</button>
+    <label class="sec" style="padding:10px 20px;border-radius:10px;margin:0;cursor:pointer;border:1px solid var(--line)">فتح products.json من جهازك<input id="load" type="file" accept=".json" hidden></label>
+  </div>
+  <div class="note"><strong>كيف تنشر التحديث؟</strong><br>
+  ١. اضغط «تنزيل products.json».<br>
+  ٢. افتح المستودع في GitHub، ثم <b>Add file ← Upload files</b>، وارفع الملف بنفس الاسم واستبدل القديم، ثم <b>Commit changes</b>.<br>
+  ٣. بعد دقيقة أو دقيقتين تظهر الساعات الجديدة في الموقع لكل الزبائن.<br>
+  الصور تُضغط تلقائيًا لتبقى خفيفة. لا يتغير الموقع المنشور إلا بعد رفعك للملف، لذلك لا أحد غيرك يقدر يعدّل الساعات.</div>
+</div>
+
+<script>
+let products=[], editId=null, imgData="";
+const $=s=>document.querySelector(s);
+const fmt=n=>Number(n).toLocaleString("en-US")+" جنيه";
+const say=t=>{$("#msg").textContent=t};
+
+/* تحميل القائمة الحالية */
+fetch("products.json?v="+Date.now()).then(r=>r.ok?r.json():Promise.reject()).then(d=>{products=d;draw()}).catch(()=>{draw();say("لم أجد products.json بجانب هذه الصفحة. اضغط «فتح products.json من جهازك» لتحميل قائمتك الحالية.")});
+$("#load").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{products=JSON.parse(t);draw();say("تم تحميل القائمة.")}catch(x){say("الملف غير صالح.")}})};
+
+function draw(){
+  $("#n").textContent=products.length;
+  $("#list").innerHTML=products.length?products.map(p=>`<div class="row">${p.img?`<img src="${p.img}" alt="">`:`<div class="ph"></div>`}<div class="t"><strong>${esc(p.name)}</strong> ${p.available===false?"<small>(نفدت)</small>":""}<br><small>${esc(p.cat)} — ${fmt(p.price)}</small></div><button class="sec" data-e="${p.id}">تعديل</button><button class="sec" data-d="${p.id}">حذف</button></div>`).join(""):`<p class="sub">لا توجد ساعات بعد.</p>`;
+}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ضغط الصورة إلى 600px */
+$("#img").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{
+    const k=Math.min(1,600/Math.max(im.width,im.height));
+    const c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    imgData=c.toDataURL("image/jpeg",.78);
+    $("#prev").src=imgData;$("#prev").style.display="block";
+  };
+  im.src=URL.createObjectURL(f);
+};
+
+function clearForm(){
+  editId=null;imgData="";
+  ["name","price","cat","desc"].forEach(i=>$("#"+i).value="");
+  $("#avail").value="1";$("#img").value="";$("#prev").style.display="none";
+  $("#formTitle").textContent="إضافة ساعة جديدة";
+}
+$("#reset").onclick=()=>{clearForm();say("")};
+
+$("#save").onclick=()=>{
+  const name=$("#name").value.trim(),price=Number($("#price").value),cat=$("#cat").value.trim()||"عام";
+  if(!name||!(price>0)){say("أدخل اسم الساعة وسعرًا صحيحًا.");return}
+  const item={id:editId??Date.now(),name,cat,price,desc:$("#desc").value.trim(),available:$("#avail").value==="1"};
+  if(imgData)item.img=imgData;
+  if(editId){
+    const old=products.find(p=>p.id===editId)||{};
+    if(!imgData&&old.img)item.img=old.img;
+    if(old.c)item.c=old.c;
+    products=products.map(p=>p.id===editId?item:p);
+  }else products.unshift(item);
+  const wasEdit=!!editId;clearForm();draw();
+  say(wasEdit?"تم تعديل الساعة. لا تنس تنزيل الملف ورفعه.":"تمت إضافة الساعة. لا تنس تنزيل الملف ورفعه.");
+};
+
+$("#list").onclick=e=>{
+  const ed=e.target.dataset.e,de=e.target.dataset.d;
+  if(ed){
+    const p=products.find(x=>x.id==ed);if(!p)return;
+    editId=p.id;imgData="";
+    $("#name").value=p.name;$("#price").value=p.price;$("#cat").value=p.cat;$("#desc").value=p.desc||"";
+    $("#avail").value=p.available===false?"0":"1";
+    if(p.img){$("#prev").src=p.img;$("#prev").style.display="block"}else $("#prev").style.display="none";
+    $("#formTitle").textContent="تعديل: "+p.name;scrollTo({top:0,behavior:"smooth"});
+  }
+  if(de){
+    const p=products.find(x=>x.id==de);
+    if(p&&confirm("حذف «"+p.name+"»؟")){products=products.filter(x=>x.id!=de);draw();say("تم الحذف. نزّل الملف وارفعه لتحديث الموقع.")}
+  }
+};
+
+$("#dl").onclick=()=>{
+  const b=new Blob([JSON.stringify(products,null,1)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="products.json";a.click();
+};
+</script>
+</body>
+</html>
